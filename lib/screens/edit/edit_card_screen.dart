@@ -1,13 +1,15 @@
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gal/gal.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
+import '../../config/app_fonts.dart';
 import '../../config/theme.dart';
 import '../../models/card_model.dart';
 import '../../providers/interactions_provider.dart';
@@ -26,7 +28,7 @@ class _EditCardScreenState extends ConsumerState<EditCardScreen> {
   final _nameCtrl = TextEditingController();
   final _previewKey = GlobalKey();
   File? _friendPhoto;
-  final bool _saving = false;
+  bool _saving = false;
 
   @override
   void initState() {
@@ -52,48 +54,59 @@ class _EditCardScreenState extends ConsumerState<EditCardScreen> {
   }
 
   Future<void> _download() async {
+    final ctx = _previewKey.currentContext;
+    if (ctx == null) return;
+    setState(() => _saving = true);
     try {
-      RenderRepaintBoundary boundary =
-          _previewKey.currentContext!.findRenderObject() as RenderRepaintBoundary;
-      var image = await boundary.toImage(pixelRatio: 2.0);
-      ByteData? byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      final boundary = ctx.findRenderObject() as RenderRepaintBoundary;
+      final image = await boundary.toImage(pixelRatio: 2.0);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
       if (byteData != null) {
-        final buffer = byteData.buffer;
-        final directory = await getApplicationDocumentsDirectory();
-        final file = File('${directory.path}/card.png');
-        await file.writeAsBytes(buffer.asUint8List());
+        final tempDir = await getTemporaryDirectory();
+        final file = File(
+            '${tempDir.path}/mavio_edit_${DateTime.now().millisecondsSinceEpoch}.png');
+        await file.writeAsBytes(byteData.buffer.asUint8List());
+        await Gal.putImage(file.path, album: 'Mavio');
+        try { await file.delete(); } catch (_) {}
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Card downloaded successfully!')),
+          const SnackBar(content: Text('Saved to gallery! ✓')),
         );
       }
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to download card: $e')),
+        SnackBar(content: Text('Failed to save: $e')),
       );
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
+  // Added error handling for sharing
   Future<void> _shareWhatsApp() async {
+    final ctx = _previewKey.currentContext;
+    if (ctx == null) return;
+    setState(() => _saving = true);
     try {
-      RenderRepaintBoundary boundary =
-          _previewKey.currentContext!.findRenderObject() as RenderRepaintBoundary;
-      var image = await boundary.toImage(pixelRatio: 2.0);
-      ByteData? byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      final boundary = ctx.findRenderObject() as RenderRepaintBoundary;
+      final image = await boundary.toImage(pixelRatio: 2.0);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
       if (byteData != null) {
-        final buffer = byteData.buffer;
         final directory = await getApplicationDocumentsDirectory();
         final file = File('${directory.path}/card.png');
-        await file.writeAsBytes(buffer.asUint8List());
-        await Share.shareFiles([file.path], text: 'Check out this card!');
+        await file.writeAsBytes(byteData.buffer.asUint8List());
+        await Share.shareXFiles([XFile(file.path)], text: 'Check out this card!');
       }
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to share card: $e')),
+        SnackBar(content: Text('Failed to share: $e')),
       );
+    } finally {
+      setState(() => _saving = false);
     }
-    ref
-        .read(interactionServiceProvider)
-        .trackInteraction(widget.card.id, 'share');
+    ref.read(interactionServiceProvider).trackInteraction(widget.card.id, 'share');
   }
 
   @override
@@ -111,7 +124,7 @@ class _EditCardScreenState extends ConsumerState<EditCardScreen> {
               child: Row(
                 children: [
                   GestureDetector(
-                    onTap: () => Navigator.of(context).pop(),
+                    onTap: () => context.pop(),
                     child: Container(
                       width: 36,
                       height: 36,
@@ -230,7 +243,8 @@ class _EditCardScreenState extends ConsumerState<EditCardScreen> {
                                 Text(
                                   '"${_messageCtrl.text}"',
                                   textAlign: TextAlign.center,
-                                  style: const TextStyle(
+                                  style: AppFonts.styleForLanguage(
+                                    languageCode: widget.card.language.code,
                                     fontSize: 13,
                                     color: Colors.white,
                                     fontWeight: FontWeight.w700,

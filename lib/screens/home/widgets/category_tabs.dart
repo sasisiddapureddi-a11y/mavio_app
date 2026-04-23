@@ -6,14 +6,14 @@ import '../../../providers/categories_provider.dart';
 import '../../../providers/feed_provider.dart';
 
 class CategoryTabs extends ConsumerStatefulWidget {
-  const CategoryTabs({super.key});
+  final VoidCallback? onTabChanged;
+  const CategoryTabs({super.key, this.onTabChanged});
 
   @override
   ConsumerState<CategoryTabs> createState() => _CategoryTabsState();
 }
 
 class _CategoryTabsState extends ConsumerState<CategoryTabs> {
-  int _activeIndex = 0;
   final _scrollCtrl = ScrollController();
 
   @override
@@ -25,33 +25,41 @@ class _CategoryTabsState extends ConsumerState<CategoryTabs> {
   @override
   Widget build(BuildContext context) {
     final catsAsync = ref.watch(categoriesProvider);
+    final feed = ref.watch(feedProvider);
     final staticTabs = ['For You', 'Trending'];
 
     return catsAsync.when(
-      loading: () => _buildTabRow(staticTabs, []),
-      error: (_, __) => _buildTabRow(staticTabs, []),
-      data: (cats) => _buildTabRow(staticTabs, cats),
+      loading: () => _buildTabRow(staticTabs, [], feed),
+      error: (_, __) => _buildTabRow(staticTabs, [], feed),
+      data: (cats) => _buildTabRow(staticTabs, cats, feed),
     );
   }
 
-  Widget _buildTabRow(List<String> statics, List<CategoryModel> cats) {
+  Widget _buildTabRow(List<String> statics, List<CategoryModel> cats, FeedState feed) {
     final totalTabs = statics.length + cats.length;
     return SizedBox(
       height: 34,
       child: ListView.separated(
         controller: _scrollCtrl,
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 20),
         itemCount: totalTabs,
         separatorBuilder: (_, __) => const SizedBox(width: 6),
         itemBuilder: (_, i) {
-          final isActive = i == _activeIndex;
+          final bool isActive;
+          if (i == 0) {
+            isActive = feed.activeCategoryId == null && !feed.isTrending;
+          } else if (i == 1) {
+            isActive = feed.isTrending;
+          } else {
+            isActive = i >= statics.length &&
+                feed.activeCategoryId == cats[i - statics.length].id;
+          }
           final label = i < statics.length
               ? statics[i]
               : cats[i - statics.length].name;
           return GestureDetector(
             onTap: () {
-              setState(() => _activeIndex = i);
               if (i == 0) {
                 ref.read(feedProvider.notifier).filterByCategory(null);
               } else if (i == 1) {
@@ -60,33 +68,29 @@ class _CategoryTabsState extends ConsumerState<CategoryTabs> {
                 final cat = cats[i - statics.length];
                 ref.read(feedProvider.notifier).filterByCategory(cat.id);
               }
+              widget.onTabChanged?.call();
             },
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
               decoration: BoxDecoration(
-                gradient: isActive ? MavioGradients.brand : null,
-                color: isActive ? null : MavioColors.glass,
+                color: isActive
+                    ? Colors.white.withValues(alpha: 0.95)
+                    : Colors.black.withValues(alpha: 0.35),
                 border: Border.all(
                   color: isActive
                       ? Colors.transparent
-                      : MavioColors.glassBorder,
+                      : Colors.white.withValues(alpha: 0.15),
                 ),
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: isActive
-                    ? [
-                        const BoxShadow(
-                            color: Color(0x52FF6B00), blurRadius: 16)
-                      ]
-                    : null,
+                borderRadius: BorderRadius.circular(100),
               ),
               child: Text(
                 label,
                 style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: isActive ? FontWeight.w700 : FontWeight.w400,
-                  color: isActive ? Colors.white : MavioColors.textSecondary,
-                  letterSpacing: 0.2,
+                  fontSize: 13,
+                  fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+                  color: isActive ? MavioColors.inkDeep : Colors.white,
+                  letterSpacing: 0.1,
                 ),
               ),
             ),

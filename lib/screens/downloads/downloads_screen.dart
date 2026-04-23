@@ -3,8 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../config/theme.dart';
-import '../../models/card_model.dart';
 import '../../providers/downloads_provider.dart';
+import '../../widgets/common/empty_state.dart';
+import 'downloads_viewer_screen.dart';
 
 class DownloadsScreen extends ConsumerStatefulWidget {
   const DownloadsScreen({super.key});
@@ -24,18 +25,19 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     });
   }
 
-  List<CardModel> _filteredCards(List<CardModel> all) {
+  List<DownloadEntry> _filteredEntries(List<DownloadEntry> all) {
     final now = DateTime.now();
     switch (_tabIndex) {
       case 1:
         return all
-            .where((c) => c.createdAt.day == now.day &&
-                c.createdAt.month == now.month &&
-                c.createdAt.year == now.year)
+            .where((e) =>
+                e.downloadedAt.day == now.day &&
+                e.downloadedAt.month == now.month &&
+                e.downloadedAt.year == now.year)
             .toList();
       case 2:
         final weekAgo = now.subtract(const Duration(days: 7));
-        return all.where((c) => c.createdAt.isAfter(weekAgo)).toList();
+        return all.where((e) => e.downloadedAt.isAfter(weekAgo)).toList();
       default:
         return all;
     }
@@ -44,7 +46,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
   @override
   Widget build(BuildContext context) {
     final downloads = ref.watch(downloadsProvider);
-    final filtered = _filteredCards(downloads);
+    final filtered = _filteredEntries(downloads);
 
     return Scaffold(
       backgroundColor: MavioColors.inkDeep,
@@ -126,7 +128,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
           // Content
           Expanded(
             child: filtered.isEmpty
-                ? _EmptyState()
+                ? const _EmptyState()
                 : GridView.builder(
                     padding: const EdgeInsets.fromLTRB(14, 14, 14, 80),
                     gridDelegate:
@@ -137,8 +139,23 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                       childAspectRatio: 0.75,
                     ),
                     itemCount: filtered.length,
-                    itemBuilder: (_, i) =>
-                        _DownloadTile(card: filtered[i]),
+                    itemBuilder: (_, i) {
+                      final entry = filtered[i];
+                      return _DownloadTile(
+                        entry: entry,
+                        onTap: () {
+                          final all = ref.read(downloadsProvider);
+                          final idx = all
+                              .indexWhere((e) => e.card.id == entry.card.id);
+                          Navigator.of(context).push(MaterialPageRoute(
+                            builder: (_) => DownloadsViewerScreen(
+                              cards: all.map((e) => e.card).toList(),
+                              initialIndex: idx >= 0 ? idx : 0,
+                            ),
+                          ));
+                        },
+                      );
+                    },
                   ),
           ),
         ],
@@ -148,12 +165,15 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
 }
 
 class _DownloadTile extends ConsumerWidget {
-  final CardModel card;
-  const _DownloadTile({required this.card});
+  final DownloadEntry entry;
+  final VoidCallback? onTap;
+  const _DownloadTile({required this.entry, this.onTap});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final card = entry.card;
     return GestureDetector(
+      onTap: onTap,
       onLongPress: () => _confirmDelete(context, ref),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
@@ -196,7 +216,7 @@ class _DownloadTile extends ConsumerWidget {
                       ),
                     ),
                     Text(
-                      DateFormat('MMM d, h:mm a').format(card.createdAt),
+                      DateFormat('MMM d, h:mm a').format(entry.downloadedAt),
                       style: const TextStyle(
                         fontSize: 9,
                         color: MavioColors.textMuted,
@@ -234,36 +254,20 @@ class _DownloadTile extends ConsumerWidget {
       ),
     );
     if (ok == true) {
-      ref.read(downloadsProvider.notifier).removeDownload(card.id);
+      ref.read(downloadsProvider.notifier).removeDownload(entry.card.id);
     }
   }
 }
 
 class _EmptyState extends StatelessWidget {
+  const _EmptyState();
+
   @override
   Widget build(BuildContext context) {
-    return const Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.download_outlined,
-              size: 64, color: MavioColors.textMuted),
-          SizedBox(height: 16),
-          Text(
-            'No downloads yet',
-            style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: MavioColors.textSecondary),
-          ),
-          SizedBox(height: 8),
-          Text(
-            'Save cards from your feed to\naccess them offline',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: MavioColors.textMuted),
-          ),
-        ],
-      ),
+    return const MavioEmptyState(
+      emoji: '📥',
+      title: 'No downloads yet',
+      subtitle: 'Save cards from your feed to\naccess them offline',
     );
   }
 }

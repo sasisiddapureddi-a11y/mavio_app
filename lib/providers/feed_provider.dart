@@ -1,133 +1,128 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../config/constants.dart';
 import '../models/card_model.dart';
 import '../models/festival_model.dart';
 import '../services/feed_service.dart';
-
-final feedServiceProvider = Provider<FeedService>((ref) => FeedService());
+import '../utils/app_log.dart';
 
 class FeedState {
   final List<CardModel> cards;
   final bool isLoading;
-  final bool hasMore;
-  final int page;
   final String? error;
   final FestivalModel? todayFestival;
+  final int page;
+  final bool hasMore;
   final String? activeCategoryId;
-  final String? occasionFilter;
   final bool isTrending;
 
-  const FeedState({
+  FeedState({
     this.cards = const [],
     this.isLoading = false,
-    this.hasMore = true,
-    this.page = 0,
     this.error,
     this.todayFestival,
+    this.page = 0,
+    this.hasMore = true,
     this.activeCategoryId,
-    this.occasionFilter,
     this.isTrending = false,
   });
 
   FeedState copyWith({
     List<CardModel>? cards,
     bool? isLoading,
-    bool? hasMore,
-    int? page,
     String? error,
     FestivalModel? todayFestival,
+    int? page,
+    bool? hasMore,
     String? activeCategoryId,
-    String? occasionFilter,
+    bool clearActiveCategory = false,
     bool? isTrending,
     bool clearError = false,
-    bool clearFestival = false,
-    bool clearCategory = false,
-  }) =>
-      FeedState(
-        cards: cards ?? this.cards,
-        isLoading: isLoading ?? this.isLoading,
-        hasMore: hasMore ?? this.hasMore,
-        page: page ?? this.page,
-        error: clearError ? null : error ?? this.error,
-        todayFestival:
-            clearFestival ? null : todayFestival ?? this.todayFestival,
-        activeCategoryId:
-            clearCategory ? null : activeCategoryId ?? this.activeCategoryId,
-        occasionFilter: occasionFilter ?? this.occasionFilter,
-        isTrending: isTrending ?? this.isTrending,
-      );
+  }) {
+    return FeedState(
+      cards: cards ?? this.cards,
+      isLoading: isLoading ?? this.isLoading,
+      error: clearError ? null : (error ?? this.error),
+      todayFestival: todayFestival ?? this.todayFestival,
+      page: page ?? this.page,
+      hasMore: hasMore ?? this.hasMore,
+      activeCategoryId: clearActiveCategory
+          ? null
+          : (activeCategoryId ?? this.activeCategoryId),
+      isTrending: isTrending ?? this.isTrending,
+    );
+  }
 }
 
-class FeedNotifier extends StateNotifier<FeedState> {
-  final FeedService _service;
+final feedServiceProvider = Provider<FeedService>((ref) => FeedService());
 
-  FeedNotifier(this._service) : super(const FeedState());
+class FeedNotifier extends StateNotifier<FeedState> {
+  FeedNotifier(this._feed) : super(FeedState());
+
+  final FeedService _feed;
 
   Future<void> loadFeed() async {
     if (state.isLoading) return;
     state = state.copyWith(isLoading: true, clearError: true);
-    try {
-      final res = await _service.getFeed(
-        page: 0,
-        categoryId: state.activeCategoryId,
-        occasion: state.occasionFilter,
-        sortByTrending: state.isTrending,
-      );
-      state = state.copyWith(
-        cards: res.cards,
-        hasMore: res.hasMore,
-        page: 1,
-        isLoading: false,
-        todayFestival: res.todayFestival,
-        clearFestival: res.todayFestival == null,
-      );
-    } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
-    }
+    await _fetchData(page: 0, isRefresh: true);
   }
 
   Future<void> loadMore() async {
     if (state.isLoading || !state.hasMore) return;
-    state = state.copyWith(isLoading: true);
-    try {
-      final res = await _service.getFeed(
-        page: state.page,
-        categoryId: state.activeCategoryId,
-        occasion: state.occasionFilter,
-        sortByTrending: state.isTrending,
-      );
-      state = state.copyWith(
-        cards: [...state.cards, ...res.cards],
-        hasMore: res.hasMore,
-        page: state.page + 1,
-        isLoading: false,
-      );
-    } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
-    }
+    state = state.copyWith(isLoading: true, clearError: true);
+    await _fetchData(page: state.page + 1, isRefresh: false);
   }
 
   Future<void> refreshFeed() async {
-    state = const FeedState();
     await loadFeed();
   }
 
-  Future<void> filterByCategory(String? categoryId) async {
-    state = FeedState(activeCategoryId: categoryId);
-    await loadFeed();
+  void filterByTrending() {
+    state = state.copyWith(clearActiveCategory: true, isTrending: true);
+    loadFeed();
   }
 
-  Future<void> filterByOccasion(String occasion) async {
-    state = FeedState(occasionFilter: occasion);
-    await loadFeed();
+  void filterByCategory(String? categoryId) {
+    if (categoryId == null) {
+      state = state.copyWith(clearActiveCategory: true, isTrending: false);
+    } else {
+      state = state.copyWith(activeCategoryId: categoryId, isTrending: false);
+    }
+    loadFeed();
   }
 
-  Future<void> filterByTrending() async {
-    state = const FeedState(isTrending: true);
-    await loadFeed();
+  void clearFilters() {
+    state = state.copyWith(clearActiveCategory: true, isTrending: false);
+    loadFeed();
+  }
+
+  Future<void> _fetchData({required int page, required bool isRefresh}) async {
+    try {
+      final fr = await _feed.getFeed(
+        page: page,
+        limit: AppConstants.feedPageSize,
+        categoryId: state.activeCategoryId,
+        sortByTrending: state.isTrending,
+      );
+
+      state = state.copyWith(
+        cards: isRefresh ? fr.cards : [...state.cards, ...fr.cards],
+        page: page,
+        hasMore: fr.hasMore,
+        todayFestival: isRefresh ? fr.todayFestival : state.todayFestival,
+        isLoading: false,
+        clearError: true,
+      );
+    } catch (e, stack) {
+      AppLog.d('Error fetching feed: $e\n$stack');
+      await AppLog.recordNonFatal(e, stack, reason: 'feed_load');
+      state = state.copyWith(
+        error: e.toString(),
+        isLoading: false,
+      );
+    }
   }
 }
 
 final feedProvider = StateNotifierProvider<FeedNotifier, FeedState>((ref) {
-  final service = ref.watch(feedServiceProvider);
-  return FeedNotifier(service);
+  return FeedNotifier(ref.read(feedServiceProvider));
 });

@@ -1,21 +1,7 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
-
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
   <base href="$FLUTTER_BASE_HREF">
-
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="A new Flutter project.">
@@ -25,22 +11,109 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="mavio_app">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="icon" type="image/png" href="favicon.png">
 
-  <!-- Favicon -->
-  <link rel="icon" type="image/png" href="favicon.png"/>
-
-  <title>mavio_app</title>
+  <title>Mavio — App UI</title>
   <link rel="manifest" href="manifest.json">
+  
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Baloo+2:wght@500;600;700;800&family=Hind:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <style id="splash-screen-style">
+    html, body { 
+      margin: 0; padding: 0; background: #06040F; color: #fff; 
+      font-family: 'Poppins', 'Hind', system-ui, sans-serif; 
+      overflow: hidden; height: 100%;
+    }
+    
+    /* ambient bg */
+    body::before {
+      content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background:
+        radial-gradient(800px 600px at 20% 10%, rgba(255,107,0,0.10), transparent 60%),
+        radial-gradient(700px 500px at 85% 90%, rgba(229,48,142,0.08), transparent 60%),
+        radial-gradient(600px 500px at 50% 50%, rgba(139,123,255,0.05), transparent 60%);
+    }
+
+    /* vignette-textured stage */
+    .stage {
+      min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      padding: 32px 20px; position: relative; z-index: 1; box-sizing: border-box;
+    }
+    
+    .side {
+      position: absolute; left: 40px; top: 50%; transform: translateY(-50%);
+      max-width: 320px; display: flex; flex-direction: column; gap: 18px;
+    }
+    .kicker { font-family: 'Baloo 2', sans-serif; font-size: 12px; font-weight: 700;
+      letter-spacing: 2px; text-transform: uppercase; color: rgba(255,107,0,0.9); }
+    .title  { font-family: 'Baloo 2', sans-serif; font-size: 36px; font-weight: 800;
+      letter-spacing: -0.5px; line-height: 1.1; color: #fff; margin: 0; }
+    .desc   { font-size: 13px; line-height: 1.55; color: rgba(255,255,255,0.55); margin: 0; }
+    
+    @media (max-width: 900px) { .side { display: none; } }
+
+    /* Phone mockup wrapper */
+    .phone {
+      width: 390px;
+      height: 844px;
+      background: transparent;
+      border-radius: 40px;
+      overflow: hidden;
+      box-shadow: 0 30px 80px rgba(0,0,0,0.6);
+      border: 10px solid #1a1625;
+      position: relative;
+      z-index: 10;
+    }
+
+    @media (max-width: 900px) {
+      .phone {
+        width: 100%;
+        height: 100vh;
+        border-radius: 0;
+        border: none;
+        box-shadow: none;
+      }
+      .stage {
+        padding: 0;
+      }
+    }
+
+    /* Original splash image centering */
+    .center {
+      margin: 0; position: absolute; top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+    }
+  </style>
+
+  <script id="splash-screen-script">
+    function removeSplashFromWeb() {
+      document.getElementById("splash")?.remove();
+      document.getElementById("splash-branding")?.remove();
+    }
+  </script>
+  <meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport">
 </head>
 <body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
+  <div class="stage">
+    <aside class="side">
+      <div class="kicker">mavio · telugu-first</div>
+      <h1 class="title">Daily wishes,<br/>in your language.</h1>
+      <p class="desc">Complete flow: <strong style="color:#fff">Splash → Login → OTP → Language → Interests → Home</strong>.<br/>
+      After onboarding the bottom nav reveals Home, Explore, and Profile.</p>
+    </aside>
+    
+    <div class="phone" id="flutter_host">
+      <!-- Splash screen contents constrained to the phone boundary -->
+      <picture id="splash">
+          <source srcset="splash/img/light-1x.png 1x, splash/img/light-2x.png 2x, splash/img/light-3x.png 3x, splash/img/light-4x.png 4x" media="(prefers-color-scheme: light)">
+          <source srcset="splash/img/dark-1x.png 1x, splash/img/dark-2x.png 2x, splash/img/dark-3x.png 3x, splash/img/dark-4x.png 4x" media="(prefers-color-scheme: dark)">
+          <img class="center" aria-hidden="true" src="splash/img/light-1x.png" alt="">
+      </picture>
+    </div>
+  </div>
 
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

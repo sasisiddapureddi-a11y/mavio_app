@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "550835159008",
+    "project_id": "mavio-app",
+    "storage_bucket": "mavio-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:550835159008:android:07d312cea622c56392f585",
+        "android_client_info": {
+          "package_name": "com.mavio.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD4FNr2LWuLa1KQUAeDR6e2Shpc37yMyqE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

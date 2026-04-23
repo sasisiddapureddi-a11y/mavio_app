@@ -10,8 +10,7 @@ class AppShell extends StatelessWidget {
 
   int get _currentIndex {
     if (location.startsWith('/home/explore')) return 1;
-    if (location.startsWith('/home/downloads')) return 2;
-    if (location.startsWith('/home/profile')) return 3;
+    if (location.startsWith('/home/profile')) return 2;
     return 0;
   }
 
@@ -43,8 +42,6 @@ class _BottomNav extends StatelessWidget {
         label: 'Home', route: '/home'),
     _Tab(icon: Icons.explore_outlined, activeIcon: Icons.explore,
         label: 'Explore', route: '/home/explore'),
-    _Tab(icon: Icons.download_outlined, activeIcon: Icons.download_rounded,
-        label: 'Downloads', route: '/home/downloads'),
     _Tab(icon: Icons.person_outline, activeIcon: Icons.person_rounded,
         label: 'Profile', route: '/home/profile'),
   ];

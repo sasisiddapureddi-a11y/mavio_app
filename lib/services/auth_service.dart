@@ -1,11 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../config/constants.dart';
 import '../config/env.dart';
 import '../config/supabase_config.dart';
+import '../utils/app_log.dart';
 
 class AuthService {
-  // Headers for unauthenticated edge function calls (uses anon key).
   static Map<String, String> get _anonHeaders => {
         'Content-Type': 'application/json',
         'Authorization': 'Bearer ${Env.supabaseAnonKey}',
@@ -22,13 +24,20 @@ class AuthService {
   Future<bool> sendOtp(String phone) async {
     final formatted = _formatPhone(phone);
     try {
-      final res = await http.post(
-        Uri.parse(Env.sendOtpUrl),
-        headers: _anonHeaders,
-        body: jsonEncode({'phone': formatted}),
-      );
+      final res = await http
+          .post(
+            Uri.parse(Env.sendOtpUrl),
+            headers: _anonHeaders,
+            body: jsonEncode({'phone': formatted}),
+          )
+          .timeout(AppConstants.networkTimeout);
       return res.statusCode == 200;
-    } catch (_) {
+    } on TimeoutException {
+      AppLog.d('sendOtp timed out');
+      return false;
+    } catch (e, stack) {
+      AppLog.d('Error in sendOtp: $e\n$stack');
+      await AppLog.recordNonFatal(e, stack, reason: 'send_otp');
       return false;
     }
   }

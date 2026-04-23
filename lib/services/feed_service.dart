@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import '../config/constants.dart';
 import '../config/env.dart';
 import '../config/supabase_config.dart';
 import '../models/card_model.dart';
@@ -41,7 +43,7 @@ class FeedService {
       'Authorization': 'Bearer $token',
       'apikey': Env.supabaseAnonKey,
       'Content-Type': 'application/json',
-    });
+    }).timeout(AppConstants.networkTimeout);
 
     if (res.statusCode != 200) {
       throw Exception('Feed error: ${res.statusCode}');

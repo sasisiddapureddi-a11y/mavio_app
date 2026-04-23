@@ -36,6 +36,7 @@ class CardModel {
   final CardStats stats;
   final bool isLiked;
   final bool isFestival;
+  final bool isTrending;
   final DateTime createdAt;
 
   const CardModel({
@@ -51,6 +52,7 @@ class CardModel {
     required this.stats,
     required this.isLiked,
     required this.isFestival,
+    this.isTrending = false,
     required this.createdAt,
   });
 
@@ -90,6 +92,7 @@ class CardModel {
       stats: CardStats.fromJson(json),
       isLiked: json['is_liked'] as bool? ?? false,
       isFestival: fest != null || (json['is_festival'] as bool? ?? false),
+      isTrending: json['is_trending'] as bool? ?? json['trending'] as bool? ?? false,
       createdAt: json['created_at'] != null
           ? DateTime.tryParse(json['created_at'].toString()) ?? DateTime.now()
           : DateTime.now(),
@@ -109,6 +112,7 @@ class CardModel {
         stats: stats,
         isLiked: isLiked ?? this.isLiked,
         isFestival: isFestival,
+        isTrending: isTrending,
         createdAt: createdAt,
       );
 }

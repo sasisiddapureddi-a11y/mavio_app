@@ -1,11 +1,12 @@
+import 'dart:async';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../config/supabase_config.dart';
 import '../../config/theme.dart';
+import '../../providers/app_state_provider.dart';
 import '../../providers/user_provider.dart';
-import '../../widgets/common/mavio_loader.dart';
-import '../../widgets/common/pattern_overlay.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
@@ -16,214 +17,198 @@ class SplashScreen extends ConsumerStatefulWidget {
 
 class _SplashScreenState extends ConsumerState<SplashScreen>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
-  late final Animation<double> _scaleAnim;
-  late final Animation<double> _fadeAnim;
-  late final Animation<double> _barAnim;
+  late final AnimationController _pulseCtrl;
+  late final Animation<double> _pulseScale;
+  late final Animation<double> _pulseOpacity;
+
+  double _progress = 0.0;
+  Timer? _timer;
+  final _random = Random();
 
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(
+    _pulseCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2000),
-    )..forward();
+      duration: const Duration(milliseconds: 1300),
+    )..repeat(reverse: true);
 
-    _scaleAnim = Tween<double>(begin: 0.84, end: 1.0).animate(
-      CurvedAnimation(
-          parent: _ctrl,
-          curve: const Interval(0.0, 0.5, curve: Curves.elasticOut)),
+    _pulseScale = Tween<double>(begin: 1.0, end: 1.08).animate(
+      CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut),
     );
-    _fadeAnim = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-          parent: _ctrl,
-          curve: const Interval(0.25, 0.65, curve: Curves.easeOut)),
-    );
-    _barAnim = Tween<double>(begin: 0.0, end: 0.68).animate(
-      CurvedAnimation(
-          parent: _ctrl,
-          curve: const Interval(0.25, 1.0, curve: Curves.easeInOut)),
+    _pulseOpacity = Tween<double>(begin: 0.6, end: 1.0).animate(
+      CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut),
     );
 
-    // Minimum splash duration + auth check.
-    Future.delayed(const Duration(milliseconds: 2200), _navigate);
+    _startProgress();
+  }
+
+  void _startProgress() {
+    _timer = Timer.periodic(const Duration(milliseconds: 90), (timer) {
+      if (!mounted) return;
+      setState(() {
+        _progress += 4 + _random.nextDouble() * 6;
+        if (_progress >= 100) {
+          _progress = 100;
+          timer.cancel();
+          Future.delayed(const Duration(milliseconds: 400), _onDone);
+        }
+      });
+    });
+  }
+
+  Future<void> _onDone() async {
+    if (!mounted) return;
+
+    final preview = ref.read(previewModeProvider);
+    final session = supabase.auth.currentSession;
+
+    if (session != null) {
+      await ref.read(userProfileProvider.notifier).loadProfile();
+      if (!mounted) return;
+      final profile = ref.read(userProfileProvider).profile;
+      if (profile != null && profile.isOnboarded) {
+        context.go('/home');
+      } else {
+        context.go('/language');
+      }
+      return;
+    }
+
+    if (preview) {
+      context.go('/home');
+      return;
+    }
+
+    context.go('/login');
   }
 
   @override
   void dispose() {
-    _ctrl.dispose();
+    _timer?.cancel();
+    _pulseCtrl.dispose();
     super.dispose();
-  }
-
-  Future<void> _navigate() async {
-    if (!mounted) return;
-    try {
-      final user = supabase.auth.currentUser;
-      if (user == null) {
-        if (mounted) context.go('/login');
-        return;
-      }
-      await ref.read(userProfileProvider.notifier).loadProfile();
-      if (!mounted) return;
-      final profile = ref.read(userProfileProvider);
-      if (profile == null || !profile.isOnboarded) {
-        context.go('/language');
-      } else {
-        context.go('/home');
-      }
-    } catch (_) {
-      if (mounted) context.go('/login');
-    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: MavioColors.inkDeep,
-      body: Stack(
-        children: [
-          const PatternOverlay(),
-          const AmbientOrb(
-            top: -80,
-            right: -60,
-            size: 260,
-            color: Color(0x21FF6B00),
+      body: Container(
+        width: double.infinity,
+        height: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: RadialGradient(
+            center: Alignment(0, -0.2),
+            radius: 0.7,
+            colors: [Color(0xFF2A1208), MavioColors.inkDeep],
           ),
-          const AmbientOrb(
-            bottom: 80,
-            left: -60,
-            size: 200,
-            color: Color(0x335A32A0),
-          ),
-          Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AnimatedBuilder(
-                  animation: _scaleAnim,
-                  builder: (_, child) =>
-                      Transform.scale(scale: _scaleAnim.value, child: child),
-                  child: const MavioLogoWidget(size: 88),
-                ),
-                const SizedBox(height: 24),
-                FadeTransition(
-                  opacity: _fadeAnim,
-                  child: Column(
-                    children: [
-                      const Text(
-                        'Mavio',
-                        style: TextStyle(
-                          fontSize: 44,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                          letterSpacing: -1.5,
-                          height: 1,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      ShaderMask(
-                        shaderCallback: (bounds) =>
-                            MavioGradients.brand.createShader(
-                          Rect.fromLTWH(0, 0,
-                              bounds.width == 0 ? 1 : bounds.width,
-                              bounds.height == 0 ? 1 : bounds.height),
-                        ),
-                        child: const Text(
-                          'మావియో • Your Content, Your Language',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Positioned(
-            bottom: 56,
-            left: 0,
-            right: 0,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 96),
-                  child: AnimatedBuilder(
-                    animation: _barAnim,
-                    builder: (_, __) => Container(
-                      height: 2,
+        ),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            AnimatedBuilder(
+              animation: _pulseCtrl,
+              builder: (context, child) {
+                return Transform.scale(
+                  scale: _pulseScale.value,
+                  child: Opacity(
+                    opacity: _pulseOpacity.value,
+                    child: Container(
+                      width: 500,
+                      height: 500,
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                      child: FractionallySizedBox(
-                        alignment: Alignment.centerLeft,
-                        widthFactor: _barAnim.value,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            gradient: MavioGradients.brand,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(
+                          colors: [
+                            MavioColors.saffron.withValues(alpha: 0.2),
+                            Colors.transparent
+                          ],
+                          stops: const [0.0, 0.6],
                         ),
                       ),
                     ),
                   ),
+                );
+              },
+            ),
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 104,
+                  height: 104,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(28),
+                    gradient: MavioGradients.brand,
+                    boxShadow: [
+                      BoxShadow(
+                          color: MavioColors.saffron.withValues(alpha: 0.47),
+                          blurRadius: 60,
+                          offset: const Offset(0, 20)),
+                    ],
+                  ),
+                  alignment: Alignment.center,
+                  child: const Text('m',
+                      style: TextStyle(
+                          fontFamily: 'Baloo 2',
+                          fontSize: 60,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                          height: 1)),
                 ),
-                const SizedBox(height: 14),
-                const _PulsingText('LOADING'),
+                const SizedBox(height: 24),
+                const Text('mavio',
+                    style: TextStyle(
+                        fontFamily: 'Baloo 2',
+                        fontSize: 44,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                        letterSpacing: -1)),
+                const SizedBox(height: 6),
+                Text('ప్రతి రోజు · మీ భాషలో',
+                    style: TextStyle(
+                        fontFamily: 'Noto Serif Telugu',
+                        fontSize: 16,
+                        color: Colors.white.withValues(alpha: 0.7),
+                        fontWeight: FontWeight.w500)),
               ],
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PulsingText extends StatefulWidget {
-  final String text;
-  const _PulsingText(this.text);
-
-  @override
-  State<_PulsingText> createState() => _PulsingTextState();
-}
-
-class _PulsingTextState extends State<_PulsingText>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
-  late final Animation<double> _anim;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1800),
-    )..repeat(reverse: true);
-    _anim = Tween<double>(begin: 1.0, end: 0.45).animate(_ctrl);
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _anim,
-      builder: (_, child) => Opacity(opacity: _anim.value, child: child),
-      child: Text(
-        widget.text,
-        style: const TextStyle(
-          fontSize: 11,
-          color: MavioColors.textMuted,
-          letterSpacing: 0.88,
+            Positioned(
+              bottom: 80,
+              left: 60,
+              right: 60,
+              child: Column(
+                children: [
+                  Container(
+                    height: 3,
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(2)),
+                    alignment: Alignment.centerLeft,
+                    child: LayoutBuilder(
+                      builder: (_, c) => AnimatedContainer(
+                        duration: const Duration(milliseconds: 120),
+                        height: 3,
+                        width: c.maxWidth * (_progress / 100),
+                        decoration: BoxDecoration(
+                          gradient: MavioGradients.brand,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text('MADE IN HYDERABAD',
+                      style: TextStyle(
+                          fontSize: 11,
+                          color: Colors.white.withValues(alpha: 0.4),
+                          letterSpacing: 1.5,
+                          fontWeight: FontWeight.w600)),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

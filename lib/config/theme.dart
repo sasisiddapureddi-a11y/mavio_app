@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'app_fonts.dart';
 
 class MavioColors {
   static const saffron = Color(0xFFFF6B00);
@@ -76,8 +77,123 @@ class MavioGradients {
   );
 }
 
-ThemeData mavioTheme() {
-  final base = ThemeData.dark();
+class MavioRadii {
+  static const r10 = Radius.circular(10);
+  static const r12 = Radius.circular(12);
+  static const r14 = Radius.circular(14);
+  static const r16 = Radius.circular(16);
+  static const r18 = Radius.circular(18);
+  static const r22 = Radius.circular(22);
+  static const r26 = Radius.circular(26);
+}
+
+class MavioText {
+  static TextStyle baloo({
+    double? fontSize,
+    FontWeight? fontWeight,
+    Color? color,
+    double? height,
+    double? letterSpacing,
+  }) {
+    return GoogleFonts.baloo2(
+      fontSize: fontSize,
+      fontWeight: fontWeight,
+      color: color,
+      height: height,
+      letterSpacing: letterSpacing,
+    );
+  }
+
+  static TextStyle poppins({
+    double? fontSize,
+    FontWeight? fontWeight,
+    Color? color,
+    double? height,
+    double? letterSpacing,
+  }) {
+    return GoogleFonts.poppins(
+      fontSize: fontSize,
+      fontWeight: fontWeight,
+      color: color,
+      height: height,
+      letterSpacing: letterSpacing,
+    );
+  }
+
+  static TextStyle teluguSerif({
+    double? fontSize,
+    FontWeight? fontWeight,
+    Color? color,
+    double? height,
+    double? letterSpacing,
+  }) {
+    return GoogleFonts.notoSerifTelugu(
+      fontSize: fontSize,
+      fontWeight: fontWeight,
+      color: color,
+      height: height,
+      letterSpacing: letterSpacing,
+    );
+  }
+}
+
+ThemeData buildTheme(String? languageCode) {
+  final base = ThemeData.dark(useMaterial3: true);
+  final basePoppins = GoogleFonts.poppinsTextTheme(base.textTheme);
+  final localized = AppFonts.textThemeForLanguage(languageCode, basePoppins);
+
+  // Use Baloo 2 for display/brand-y headings (matches the JSX comps),
+  // while keeping body text in Poppins / localized families.
+  final textTheme = localized.copyWith(
+    displayLarge: MavioText.baloo(
+      fontSize: localized.displayLarge?.fontSize,
+      fontWeight: FontWeight.w800,
+      height: localized.displayLarge?.height,
+      letterSpacing: -0.8,
+      color: MavioColors.textPrimary,
+    ),
+    displayMedium: MavioText.baloo(
+      fontSize: localized.displayMedium?.fontSize,
+      fontWeight: FontWeight.w800,
+      height: localized.displayMedium?.height,
+      letterSpacing: -0.6,
+      color: MavioColors.textPrimary,
+    ),
+    displaySmall: MavioText.baloo(
+      fontSize: localized.displaySmall?.fontSize,
+      fontWeight: FontWeight.w800,
+      height: localized.displaySmall?.height,
+      letterSpacing: -0.5,
+      color: MavioColors.textPrimary,
+    ),
+    headlineMedium: MavioText.baloo(
+      fontSize: localized.headlineMedium?.fontSize,
+      fontWeight: FontWeight.w800,
+      letterSpacing: -0.4,
+      color: MavioColors.textPrimary,
+    ),
+    headlineSmall: MavioText.baloo(
+      fontSize: localized.headlineSmall?.fontSize,
+      fontWeight: FontWeight.w800,
+      letterSpacing: -0.3,
+      color: MavioColors.textPrimary,
+    ),
+    titleLarge: MavioText.baloo(
+      fontSize: localized.titleLarge?.fontSize,
+      fontWeight: FontWeight.w800,
+      letterSpacing: -0.2,
+      color: MavioColors.textPrimary,
+    ),
+  ).apply(
+    bodyColor: MavioColors.textPrimary,
+    displayColor: MavioColors.textPrimary,
+  );
+
+  final inputBorder = OutlineInputBorder(
+    borderRadius: const BorderRadius.all(MavioRadii.r14),
+    borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.10)),
+  );
+
   return base.copyWith(
     scaffoldBackgroundColor: MavioColors.inkDeep,
     primaryColor: MavioColors.saffron,
@@ -87,17 +203,15 @@ ThemeData mavioTheme() {
       surface: MavioColors.inkSurf,
       error: Color(0xFFCF6679),
     ),
-    textTheme: GoogleFonts.dmSansTextTheme(base.textTheme).apply(
-      bodyColor: MavioColors.textPrimary,
-      displayColor: MavioColors.textPrimary,
-    ),
+    textTheme: textTheme,
     appBarTheme: AppBarTheme(
       backgroundColor: MavioColors.inkDeep,
       elevation: 0,
-      titleTextStyle: GoogleFonts.dmSans(
+      titleTextStyle: MavioText.baloo(
         color: Colors.white,
         fontSize: 18,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w800,
+        letterSpacing: -0.2,
       ),
     ),
     bottomNavigationBarTheme: const BottomNavigationBarThemeData(
@@ -105,5 +219,56 @@ ThemeData mavioTheme() {
       selectedItemColor: MavioColors.saffron,
       unselectedItemColor: MavioColors.textMuted,
     ),
+    iconTheme: IconThemeData(color: Colors.white.withValues(alpha: 0.78)),
+    dividerColor: Colors.white.withValues(alpha: 0.08),
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: MavioColors.inkSurf,
+      modalBackgroundColor: MavioColors.inkSurf,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: MavioRadii.r26),
+      ),
+      showDragHandle: false,
+    ),
+    chipTheme: base.chipTheme.copyWith(
+      backgroundColor: Colors.white.withValues(alpha: 0.06),
+      selectedColor: MavioColors.saffron,
+      labelStyle: textTheme.labelLarge?.copyWith(
+        fontSize: 13,
+        fontWeight: FontWeight.w500,
+        color: Colors.white.withValues(alpha: 0.78),
+      ),
+      secondaryLabelStyle: textTheme.labelLarge?.copyWith(
+        fontSize: 13,
+        fontWeight: FontWeight.w700,
+        color: Colors.white,
+      ),
+      side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+      shape: const StadiumBorder(),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      isDense: true,
+      filled: true,
+      fillColor: Colors.white.withValues(alpha: 0.06),
+      hintStyle: textTheme.bodyMedium?.copyWith(
+        color: Colors.white.withValues(alpha: 0.55),
+      ),
+      prefixIconColor: Colors.white.withValues(alpha: 0.55),
+      suffixIconColor: Colors.white.withValues(alpha: 0.55),
+      border: inputBorder,
+      enabledBorder: inputBorder,
+      focusedBorder: inputBorder.copyWith(
+        borderSide: BorderSide(color: MavioColors.saffron.withValues(alpha: 0.55)),
+      ),
+      errorBorder: inputBorder.copyWith(
+        borderSide: const BorderSide(color: Color(0xFFCF6679)),
+      ),
+      focusedErrorBorder: inputBorder.copyWith(
+        borderSide: const BorderSide(color: Color(0xFFCF6679), width: 1.5),
+      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+    ),
   );
 }
+
+ThemeData mavioTheme() => buildTheme(null);

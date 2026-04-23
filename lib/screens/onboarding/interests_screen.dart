@@ -4,12 +4,10 @@ import 'package:go_router/go_router.dart';
 import '../../config/theme.dart';
 import '../../providers/categories_provider.dart';
 import '../../providers/user_provider.dart';
-import '../../widgets/common/mavio_button.dart';
-import '../../widgets/common/pattern_overlay.dart';
 
 class InterestsScreen extends ConsumerStatefulWidget {
-  final bool fromSettings;
-  const InterestsScreen({super.key, this.fromSettings = false});
+  final String? source;
+  const InterestsScreen({super.key, this.source});
 
   @override
   ConsumerState<InterestsScreen> createState() => _InterestsScreenState();
@@ -19,250 +17,184 @@ class _InterestsScreenState extends ConsumerState<InterestsScreen> {
   final Set<String> _selected = {};
   bool _saving = false;
 
-  Future<void> _enter() async {
+  void _toggle(String key) {
+    setState(() {
+      if (_selected.contains(key)) {
+        _selected.remove(key);
+      } else if (_selected.length < 3) {
+        _selected.add(key);
+      }
+    });
+  }
+
+  Future<void> _onFinish() async {
     if (_selected.isEmpty) return;
+    if (_saving) return;
     setState(() => _saving = true);
-    final notifier = ref.read(userInterestsProvider.notifier);
-    for (final id in _selected) {
-      await notifier.addInterest(id);
+
+    try {
+      // Persist interests (category IDs) to Supabase via provider
+      final notifier = ref.read(userInterestsProvider.notifier);
+      await notifier.loadInterests();
+      final existing = ref.read(userInterestsProvider).toSet();
+
+      // Remove any interests not selected (keep at most 3)
+      for (final id in existing.difference(_selected)) {
+        await notifier.removeInterest(id);
+      }
+      // Add newly selected
+      for (final id in _selected.difference(existing)) {
+        await notifier.addInterest(id);
+      }
+
+      // Mark profile onboarded
+      await ref.read(userProfileProvider.notifier).setOnboarded();
+      await ref.read(userProfileProvider.notifier).loadProfile();
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
-    await ref.read(userProfileProvider.notifier).setOnboarded();
+
     if (!mounted) return;
-    setState(() => _saving = false);
-    if (widget.fromSettings) {
+    if (widget.source == 'settings') {
       context.pop();
     } else {
       context.go('/home');
     }
   }
 
-  void _toggle(String id, Color catColor) {
-    setState(() {
-      if (_selected.contains(id)) {
-        _selected.remove(id);
-      } else if (_selected.length < 3) {
-        _selected.add(id);
-      }
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
-    final cats = ref.watch(categoriesProvider);
+    final canNext = _selected.isNotEmpty;
+    final isSettings = widget.source == 'settings';
+    final catsAsync = ref.watch(categoriesProvider);
+    final cats = catsAsync.valueOrNull ?? const [];
+    
     return Scaffold(
       backgroundColor: MavioColors.inkDeep,
-      body: Stack(
-        children: [
-          const PatternOverlay(opacity: 0.04),
-          SafeArea(
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-                  child: Row(
-                    children: [
-                      GestureDetector(
-                        onTap: () => context.pop(),
-                        child: Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: MavioColors.glass,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: MavioColors.glassBorder),
-                          ),
-                          child: const Icon(Icons.chevron_left,
-                              color: MavioColors.textSecondary),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Row(
-                        children: [
-                          _stepDot(active: true),
-                          const SizedBox(width: 4),
-                          _stepDot(active: true),
-                        ],
-                      ),
-                    ],
-                  ),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (!isSettings) ...[
+                Row(
+                  children: [
+                    Text('Step 2 of 2', style: TextStyle(fontSize: 11, color: Colors.white.withValues(alpha: 0.5), fontWeight: FontWeight.w600, letterSpacing: 1)),
+                  ],
                 ),
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'STEP 2 OF 2',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: MavioColors.saffron,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.0,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        const Text(
-                          'What moves you?',
-                          style: TextStyle(
-                            fontSize: 30,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                            letterSpacing: -0.4,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        const Text(
-                          'Pick up to 3 — we\'ll build your feed around them',
-                          style: TextStyle(
-                              fontSize: 13, color: MavioColors.textSecondary),
-                        ),
-                        const SizedBox(height: 16),
-                        Row(
-                          children: List.generate(3, (i) {
-                            final filled = _selected.length > i;
-                            return Expanded(
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 400),
-                                height: 4,
-                                margin: EdgeInsets.only(right: i < 2 ? 5 : 0),
-                                decoration: BoxDecoration(
-                                  gradient: filled ? MavioGradients.brand : null,
-                                  color: filled
-                                      ? null
-                                      : Colors.white.withValues(alpha: 0.10),
-                                  borderRadius: BorderRadius.circular(2),
-                                ),
-                              ),
-                            );
-                          }),
-                        ),
-                        const SizedBox(height: 24),
-                        cats.when(
-                          loading: () => const Center(
-                              child: CircularProgressIndicator(
-                                  color: MavioColors.saffron)),
-                          error: (e, _) => Text('Error: $e',
-                              style: const TextStyle(
-                                  color: MavioColors.textSecondary)),
-                          data: (list) => GridView.builder(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            gridDelegate:
-                                const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2,
-                              mainAxisSpacing: 9,
-                              crossAxisSpacing: 9,
-                              childAspectRatio: 1.4,
-                            ),
-                            itemCount: list.length,
-                            itemBuilder: (_, i) {
-                              final cat = list[i];
-                              final sel = _selected.contains(cat.id);
-                              final disabled =
-                                  !sel && _selected.length >= 3;
-                              return GestureDetector(
-                                onTap: disabled
-                                    ? null
-                                    : () => _toggle(cat.id, cat.color),
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 200),
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    color: sel
-                                        ? cat.color.withValues(alpha: 0.1)
-                                        : MavioColors.glass,
-                                    border: Border.all(
-                                      color: sel
-                                          ? cat.color.withValues(alpha: 0.4)
-                                          : MavioColors.glassBorder,
-                                    ),
-                                    borderRadius: BorderRadius.circular(16),
-                                    boxShadow: sel
-                                        ? [
-                                            BoxShadow(
-                                                color: cat.color
-                                                    .withValues(alpha: 0.16),
-                                                blurRadius: 24)
-                                          ]
-                                        : null,
-                                  ),
-                                  child: Opacity(
-                                    opacity: disabled ? 0.4 : 1.0,
-                                    child: Stack(
-                                      children: [
-                                        Column(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          children: [
-                                            Text(cat.emoji,
-                                                style: const TextStyle(
-                                                    fontSize: 28)),
-                                            const SizedBox(height: 8),
-                                            Text(
-                                              cat.name,
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w600,
-                                                color: sel
-                                                    ? Colors.white
-                                                    : MavioColors.textSecondary,
-                                              ),
-                                              textAlign: TextAlign.center,
-                                            ),
-                                          ],
-                                        ),
-                                        if (sel)
-                                          Positioned(
-                                            top: 0,
-                                            right: 0,
-                                            child: Container(
-                                              width: 17,
-                                              height: 17,
-                                              decoration: BoxDecoration(
-                                                color: cat.color,
-                                                shape: BoxShape.circle,
-                                              ),
-                                              child: const Icon(Icons.check,
-                                                  size: 10,
-                                                  color: Colors.white),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                        MavioButton(
-                          label: 'Enter Mavio →',
-                          onTap: _selected.isEmpty ? null : _enter,
-                          isLoading: _saving,
-                          width: double.infinity,
-                        ),
-                      ],
-                    ),
-                  ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(child: Container(height: 3, decoration: BoxDecoration(color: MavioColors.saffron, borderRadius: BorderRadius.circular(2)))),
+                    const SizedBox(width: 6),
+                    Expanded(child: Container(height: 3, decoration: BoxDecoration(color: MavioColors.saffron, borderRadius: BorderRadius.circular(2)))),
+                  ],
                 ),
+                const SizedBox(height: 20),
+              ] else ...[
+                GestureDetector(
+                  onTap: () => context.pop(),
+                  child: const Icon(Icons.arrow_back, color: Colors.white, size: 24),
+                ),
+                const SizedBox(height: 20),
               ],
-            ),
+
+              const Text('What do you love?', style: TextStyle(fontFamily: 'Baloo 2', fontSize: 28, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: -0.5)),
+              const SizedBox(height: 4),
+              Text('Pick up to 3. We\'ll tailor your feed.', style: TextStyle(fontSize: 14, color: Colors.white.withValues(alpha: 0.55))),
+              const SizedBox(height: 14),
+              Text('${_selected.length}/3 selected', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: _selected.length == 3 ? MavioColors.saffron : Colors.white.withValues(alpha: 0.5))),
+              const SizedBox(height: 14),
+
+              Expanded(
+                child: GridView.builder(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
+                    childAspectRatio: 1.15,
+                  ),
+                  itemCount: cats.length,
+                  itemBuilder: (context, index) {
+                    final cat = cats[index];
+                    final active = _selected.contains(cat.id);
+                    final disabled = !active && _selected.length >= 3;
+                    final color = cat.color;
+                    
+                    return GestureDetector(
+                      onTap: (_saving || disabled) ? null : () => _toggle(cat.id),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          gradient: active ? LinearGradient(colors: [color, color.withValues(alpha: 0.8)], begin: Alignment.topLeft, end: Alignment.bottomRight) : null,
+                          color: active ? null : Colors.white.withValues(alpha: 0.04),
+                          borderRadius: BorderRadius.circular(16),
+                          border: active ? null : Border.all(color: Colors.white.withValues(alpha: 0.08), width: 1.5),
+                        ),
+                        child: Opacity(
+                          opacity: disabled ? 0.45 : 1.0,
+                          child: Stack(
+                            children: [
+                              if (active)
+                                Positioned(
+                                  right: -14,
+                                  top: -14,
+                                  child: Icon(
+                                    Icons.diamond_outlined,
+                                    color: Colors.white.withValues(alpha: 0.25),
+                                    size: 72,
+                                  ),
+                                ),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    cat.emoji,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                      color: active
+                                          ? Colors.white.withValues(alpha: 0.92)
+                                          : Colors.white.withValues(alpha: 0.5),
+                                      height: 1.1,
+                                    ),
+                                  ),
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(cat.name, style: const TextStyle(fontFamily: 'Baloo 2', fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
+                                      const SizedBox(height: 2),
+                                      Text(cat.slug.toUpperCase(), style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: active ? Colors.white.withValues(alpha: 0.8) : Colors.white.withValues(alpha: 0.35))),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              
+              Padding(
+                padding: const EdgeInsets.only(bottom: 24, top: 12),
+                child: GestureDetector(
+                  onTap: _saving ? null : _onFinish,
+                  child: AnimatedContainer(duration: const Duration(milliseconds: 160), width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 16), decoration: BoxDecoration(gradient: canNext ? MavioGradients.brand : null, color: canNext ? null : Colors.white.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(14), boxShadow: canNext ? [BoxShadow(color: MavioColors.saffron.withValues(alpha: 0.35), blurRadius: 28, offset: const Offset(0, 12))] : []), alignment: Alignment.center, child: Text(isSettings ? 'Save Interests' : 'Finish & enter Mavio', style: TextStyle(fontFamily: 'Baloo 2', color: canNext ? Colors.white : Colors.white.withValues(alpha: 0.35), fontSize: 16, fontWeight: FontWeight.w700))),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
-
-  Widget _stepDot({required bool active}) => AnimatedContainer(
-        duration: const Duration(milliseconds: 300),
-        width: 20,
-        height: 4,
-        decoration: BoxDecoration(
-          gradient: active ? MavioGradients.brand : null,
-          color: active ? null : Colors.white.withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(2),
-        ),
-      );
 }

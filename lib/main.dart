@@ -1,61 +1,120 @@
-import 'dart:ui';
+import 'dart:async';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'config/constants.dart';
+import 'config/firebase_options.dart';
 import 'config/router.dart';
 import 'config/supabase_config.dart';
 import 'config/theme.dart';
+import 'providers/user_provider.dart';
 
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+void main() {
+  runZonedGuarded(() async {
+    WidgetsFlutterBinding.ensureInitialized();
+    GoogleFonts.config.allowRuntimeFetching = false;
 
-  // Catch Flutter framework errors (widget build errors, etc.)
-  FlutterError.onError = (FlutterErrorDetails details) {
-    FlutterError.presentError(details);
-  };
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
 
-  // Catch all other async/platform errors
-  PlatformDispatcher.instance.onError = (error, stack) {
-    debugPrint('Platform error: $error\n$stack');
-    return true; // prevents crash
-  };
+    FlutterError.onError =
+        FirebaseCrashlytics.instance.recordFlutterFatalError;
 
-  bool initOk = false;
-  String? initError;
+    await FirebaseCrashlytics.instance
+        .setCrashlyticsCollectionEnabled(!kDebugMode);
 
-  try {
-    await Hive.initFlutter();
-    await initSupabase();
-    initOk = true;
-  } catch (e) {
-    initError = e.toString();
-    debugPrint('Init error: $initError');
-  }
+    WidgetsBinding.instance.platformDispatcher.onError = (error, stack) {
+      FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+      if (kDebugMode) debugPrint('PlatformDispatcher error: $error\n$stack');
+      return true;
+    };
 
-  runApp(
-    initOk
-        ? const ProviderScope(child: MavioApp())
-        : _InitErrorApp(error: initError ?? 'Startup failed'),
-  );
+    bool initOk = false;
+    String? initError;
+
+    try {
+      await Hive.initFlutter();
+      await Hive.openBox(AppConstants.settingsBox);
+      await Hive.openBox(AppConstants.downloadsBox);
+      await initSupabase();
+      initOk = true;
+    } catch (e, stack) {
+      initError = e.toString();
+      if (kDebugMode) debugPrint('Init error: $initError');
+      await FirebaseCrashlytics.instance
+          .recordError(e, stack, fatal: true);
+    }
+
+    runApp(
+      initOk
+          ? const ProviderScope(child: MavioApp())
+          : _InitErrorApp(error: initError ?? 'Startup failed'),
+    );
+  }, (error, stack) {
+    FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+    if (kDebugMode) debugPrint('Uncaught error: $error\n$stack');
+  });
 }
 
-class MavioApp extends ConsumerWidget {
+class MavioApp extends ConsumerStatefulWidget {
   const MavioApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MavioApp> createState() => _MavioAppState();
+}
+
+class _MavioAppState extends ConsumerState<MavioApp>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      Future<void> refresh() async {
+        try {
+          await supabase.auth.refreshSession();
+        } catch (e, st) {
+          if (kDebugMode) {
+            debugPrint('refreshSession: $e');
+          } else {
+            await FirebaseCrashlytics.instance
+                .recordError(e, st, fatal: false);
+          }
+        }
+      }
+
+      refresh();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
+    final languageCode = ref.watch(languageCodeProvider);
     return MaterialApp.router(
       title: 'Mavio',
       debugShowCheckedModeBanner: false,
-      theme: mavioTheme(),
+      theme: buildTheme(languageCode),
       routerConfig: router,
     );
   }
 }
 
-// Shown only if Hive/Supabase init fails — allows user to see what went wrong
-// instead of a silent crash.
 class _InitErrorApp extends StatelessWidget {
   final String error;
   const _InitErrorApp({required this.error});

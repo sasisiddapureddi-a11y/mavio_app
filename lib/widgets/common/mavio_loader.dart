@@ -97,23 +97,23 @@ class _MavioPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
       ..color = Colors.white
-      ..strokeWidth = size.width * 0.09
+      ..strokeWidth = size.width * 0.12
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
       ..style = PaintingStyle.stroke;
 
     final path = Path()
-      ..moveTo(size.width * 0.14, size.height * 0.79)
-      ..lineTo(size.width * 0.14, size.height * 0.29)
-      ..lineTo(size.width * 0.5, size.height * 0.64)
-      ..lineTo(size.width * 0.86, size.height * 0.29)
-      ..lineTo(size.width * 0.86, size.height * 0.79);
+      ..moveTo(0, size.height)
+      ..lineTo(0, 0)
+      ..lineTo(size.width * 0.5, size.height * 0.6)
+      ..lineTo(size.width, 0)
+      ..lineTo(size.width, size.height);
 
     canvas.drawPath(path, paint);
 
     canvas.drawCircle(
-      Offset(size.width * 0.5, size.height * 0.64),
-      size.width * 0.09,
+      Offset(size.width * 0.5, size.height * 0.82),
+      size.width * 0.08,
       Paint()..color = Colors.white,
     );
   }
